@@ -20,6 +20,7 @@ UNIT=/etc/systemd/system/lupa.service
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 WGRAJ= WROC= NODE=
 log() { echo "[lupa] $*"; }
+trap 'log "BŁĄD: instalacja przerwana w linii $LINENO ($BASH_COMMAND)"' ERR
 die() { log "BŁĄD: $*"; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -34,9 +35,6 @@ done
 [ -f "$SRC/start.py" ] && [ -d "$SRC/silnik" ] || die "uruchom z rozpakowanej paczki Lupy (brak start.py)"
 command -v python3 >/dev/null || die "brak python3"
 
-if ! python3 -c 'import venv, ensurepip' 2>/dev/null; then
-  log "instaluję python3-venv…"; apt-get install -y python3-venv >/dev/null
-fi
 id lupa >/dev/null 2>&1 || { useradd --system --home-dir "$DANE" --shell /usr/sbin/nologin lupa; log "utworzono użytkownika lupa"; }
 mkdir -p "$KOD" "$DANE"
 chown lupa:lupa "$DANE"; chmod 750 "$DANE"
@@ -47,7 +45,16 @@ for f in start.py silnik static przyklad requirements.txt README.md deploy; do
 done
 chown -R root:root "$KOD"; chmod -R go-w "$KOD"
 
-[ -x "$KOD/venv/bin/python" ] || { log "tworzę venv…"; python3 -m venv "$KOD/venv"; }
+if [ ! -x "$KOD/venv/bin/pip" ]; then
+  log "tworzę venv…"
+  if ! python3 -m venv "$KOD/venv" >/dev/null 2>&1; then          # Debian/Ubuntu: venv wymaga pakietu python3-venv
+    rm -rf "${KOD:?}/venv"
+    log "instaluję python3-venv…"
+    apt-get update -qq
+    apt-get install -y -qq python3-venv >/dev/null || apt-get install -y -qq "python3.$(python3 -c 'import sys; print(sys.version_info[1])')-venv" >/dev/null
+    python3 -m venv "$KOD/venv"
+  fi
+fi
 log "instaluję biblioteki…"
 "$KOD/venv/bin/pip" install -q --upgrade pip
 "$KOD/venv/bin/pip" install -q -r "$KOD/requirements.txt"
@@ -56,7 +63,7 @@ PLAYWRIGHT_BROWSERS_PATH="$KOD/przegladarki" "$KOD/venv/bin/python" -m playwrigh
 chmod -R a+rX "$KOD/przegladarki"
 
 if [ -n "$NODE" ]; then
-  command -v node >/dev/null || { log "instaluję Node.js…"; apt-get install -y nodejs npm >/dev/null; }
+  command -v node >/dev/null || { log "instaluję Node.js…"; apt-get update -qq; apt-get install -y -qq nodejs npm >/dev/null; }
   NV=$(node -p 'process.versions.node.split(".")[0]')
   [ "$NV" -ge 18 ] || log "UWAGA: Node $NV jest za stary dla Playwright (potrzebny 18+) — testy JS mogą nie ruszyć"
   PWV=$("$KOD/venv/bin/python" -c 'import importlib.metadata as m; print(m.version("playwright"))')
