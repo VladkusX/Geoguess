@@ -9,6 +9,7 @@
 #   • dane (projekty, historia, wyniki testów) → /var/lib/lupa
 #   • ustawienia i hasło → /etc/lupa.env (zostają przy aktualizacji)
 #   • usługa systemd „lupa” na 127.0.0.1:8800 (na zewnątrz wystawiasz ją przez cloudflared)
+#   • z --node: Node.js + Playwright dla JS w /opt/node-tools (tam szukają go testy pw/*.js z paczki panelu)
 #   • z --wgraj/--wroc: wpis /etc/sudoers.d/lupa — Lupa może uruchomić TYLKO te dwa skrypty, i to tylko
 #     z paczką z własnego katalogu danych
 set -euo pipefail
@@ -17,7 +18,7 @@ DANE=/var/lib/lupa
 ENVF=/etc/lupa.env
 UNIT=/etc/systemd/system/lupa.service
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-WGRAJ= WROC=
+WGRAJ= WROC= NODE=
 log() { echo "[lupa] $*"; }
 die() { log "BŁĄD: $*"; exit 1; }
 
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --wgraj) WGRAJ=${2:?}; shift 2;;
     --wroc) WROC=${2:?}; shift 2;;
+    --node) NODE=1; shift;;
     *) die "nieznana opcja $1";;
   esac
 done
@@ -52,6 +54,18 @@ log "instaluję biblioteki…"
 log "instaluję Chromium do testów (z bibliotekami systemowymi)…"
 PLAYWRIGHT_BROWSERS_PATH="$KOD/przegladarki" "$KOD/venv/bin/python" -m playwright install --with-deps chromium >/dev/null
 chmod -R a+rX "$KOD/przegladarki"
+
+if [ -n "$NODE" ]; then
+  command -v node >/dev/null || { log "instaluję Node.js…"; apt-get install -y nodejs npm >/dev/null; }
+  NV=$(node -p 'process.versions.node.split(".")[0]')
+  [ "$NV" -ge 18 ] || log "UWAGA: Node $NV jest za stary dla Playwright (potrzebny 18+) — testy JS mogą nie ruszyć"
+  PWV=$("$KOD/venv/bin/python" -c 'import importlib.metadata as m; print(m.version("playwright"))')
+  log "instaluję Playwright $PWV dla Node → /opt/node-tools (ta sama wersja co w Pythonie = ta sama przeglądarka)"
+  mkdir -p /opt/node-tools
+  (cd /opt/node-tools && { [ -f package.json ] || npm init -y >/dev/null; } && npm install --no-audit --no-fund --silent "playwright@$PWV")
+  PLAYWRIGHT_BROWSERS_PATH="$KOD/przegladarki" /opt/node-tools/node_modules/.bin/playwright install chromium >/dev/null
+  chmod -R a+rX /opt/node-tools "$KOD/przegladarki"
+fi
 
 if [ ! -f "$ENVF" ]; then
   HASLO=$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')

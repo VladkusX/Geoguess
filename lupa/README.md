@@ -27,7 +27,7 @@ Działa na komputerze i telefonie (osobny układ z przełącznikiem Spis / Kod /
 Z rozpakowanej paczki Lupy na serwerze:
 
 ```bash
-sudo bash deploy/zainstaluj.sh --wgraj /opt/panel-app/bin/wgraj --wroc /opt/panel-app/bin/wroc
+sudo bash deploy/zainstaluj.sh --node --wgraj /opt/panel-app/bin/wgraj --wroc /opt/panel-app/bin/wroc
 sudo grep LUPA_HASLO /etc/lupa.env          # hasło do logowania
 ```
 

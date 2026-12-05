@@ -631,6 +631,7 @@ async function rysujPodglad() {
       <select id="pgRozmiar"><option value="telefon">📱 Telefon</option><option value="pc">🖥 PC</option></select>
       <select id="pgTrasa" style="max-width:150px">${trasy.map(t => `<option>${esc(t)}</option>`).join('')}</select>
       <button class="btn ikona maly" id="pgOdswiez" title="Odśwież">⟳</button>
+      ${st.dziala ? `<button class="btn maly${S.nagr ? ' czerwony' : ''}" id="pgNagraj" title="Kliknij w podglądzie to, co test ma klikać sam — np. wybór profilu">${S.nagr ? `■ Zakończ (${S.nagr.length})` : '⏺ Nagraj kroki'}</button>` : ''}
       ${st.dziala ? `<button class="btn maly czerwony" id="pgStop">■ Stop</button>` : `<button class="btn maly zielony" id="pgStart">▶ Uruchom</button>`}
       ${st.dziala ? `<a class="btn ikona maly" target="_blank" href="/podglad/${encodeURIComponent(S.pid)}/${S.podglad.wersja}/${S.podglad.trasa.replace(/^\//, '')}" title="Otwórz w nowej karcie">↗</a>` : ''}
     </div>
@@ -642,6 +643,7 @@ async function rysujPodglad() {
   $('#pgRozmiar').onchange = ev => { S.podglad.rozmiar = ev.target.value; skalujPodglad(); };
   $('#pgTrasa').onchange = ev => { S.podglad.trasa = ev.target.value; zaladujRamke(); };
   $('#pgOdswiez').onclick = () => zaladujRamke();
+  const ng = $('#pgNagraj'); if (ng) ng.onclick = przelaczNagrywanie;
   const sb = $('#pgStart'); if (sb) sb.onclick = async () => {
     sb.disabled = true; sb.textContent = 'Startuję…';
     try { await api(`/api/p/${encodeURIComponent(S.pid)}/uruchom/start`, {method: 'POST', body: {wersja: S.podglad.wersja}}); S.konf = null; rysujPodglad(); } catch (e) { blad(e); sb.disabled = false; sb.textContent = '▶ Uruchom'; }
@@ -649,9 +651,62 @@ async function rysujPodglad() {
   const sp = $('#pgStop'); if (sp) sp.onclick = async () => { await api(`/api/p/${encodeURIComponent(S.pid)}/uruchom/stop`, {method: 'POST', body: {wersja: S.podglad.wersja}}); S.konf = null; rysujPodglad(); };
   if (st.dziala) { zaladujRamke(); skalujPodglad(); }
 }
+/* ---------- nagrywanie kroków: klikasz w podglądzie, Lupa zapamiętuje to dla testów (np. wybór profilu, zamknięcie okienka) */
+function selektorDla(el) {
+  const cel = el.closest('button,a,[role=button],[onclick],label,summary,select,input,[data-pp],[tabindex]') || el;
+  const tag = cel.tagName.toLowerCase();
+  const esc_ = s => (window.CSS && CSS.escape) ? CSS.escape(s) : s;
+  const cyt = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  if (cel.id && !/\d{5,}/.test(cel.id)) return '#' + esc_(cel.id);
+  for (const a of cel.attributes)
+    if (a.name.startsWith('data-') && a.value.length <= 40 && !/^\d{5,}$/.test(a.value)) return a.value ? `${tag}[${a.name}=${cyt(a.value)}]` : `${tag}[${a.name}]`;
+  const al = cel.getAttribute('aria-label') || cel.getAttribute('title');
+  if (al && al.length <= 40) return `${tag}[${cel.getAttribute('aria-label') ? 'aria-label' : 'title'}=${cyt(al)}]`;
+  const t = (cel.innerText || cel.value || '').trim().replace(/\s+/g, ' ');
+  if (t && t.length <= 40) return `${tag}:has-text(${cyt(t)})`;
+  const kl = [...cel.classList].filter(c => !/^(on|active|open|hover|focus|lupa-)/.test(c)).slice(0, 2);
+  return tag + kl.map(c => '.' + esc_(c)).join('');
+}
+function podepnijNagrywanie() {
+  const d = dokPodgladu(); if (!d || !S.nagr || d.__lupaNagr) return;
+  d.__lupaNagr = true;
+  d.addEventListener('click', ev => {
+    if (!S.nagr) return;
+    const sel = selektorDla(ev.target);
+    if (S.nagr[S.nagr.length - 1] !== sel) S.nagr.push(sel);
+    const b = $('#pgNagraj'); if (b) b.textContent = `■ Zakończ (${S.nagr.length})`;
+  }, true);
+}
+function przelaczNagrywanie() {
+  if (!S.nagr) {
+    if (!dokPodgladu()) { toast('Najpierw uruchom apkę w podglądzie'); return; }
+    S.nagr = []; podepnijNagrywanie();
+    $('#pgNagraj').textContent = '■ Zakończ (0)'; $('#pgNagraj').classList.add('czerwony');
+    toast('Nagrywam: klikaj w podglądzie to, co test ma kliknąć sam (np. wybór profilu). Potem „Zakończ”.');
+    return;
+  }
+  const kroki = S.nagr; S.nagr = null;
+  $('#pgNagraj').textContent = '⏺ Nagraj kroki'; $('#pgNagraj').classList.remove('czerwony');
+  if (!kroki.length) { toast('Nic nie kliknięto'); return; }
+  const stare = (S.konf.konf.klikaj || []);
+  const o = okno('Kroki przed testem', `<p class="szary maly">Przed każdym zrzutem test kliknie te elementy — <b>tylko jeśli są widoczne</b>, więc nie przeszkadzają, gdy okienka nie ma. Odznacz zbędne.</p>
+    ${kroki.map((k, i) => `<label class="rzad maly" style="flex-wrap:nowrap;padding:3px 0"><input type="checkbox" data-krok="${i}" checked><span class="mono">${esc(k)}</span></label>`).join('')}
+    ${stare.length ? `<label class="rzad maly" style="margin-top:10px"><input type="checkbox" id="zachowajStare" checked> zachowaj też wcześniejsze (${stare.length}): <span class="mono slaby">${esc(stare.join(', ')).slice(0, 120)}</span></label>` : ''}`,
+    `<button class="btn" data-zamknij>Anuluj</button><button class="btn pri" id="zapiszKroki">Zapisz dla testów</button>`);
+  $('#zapiszKroki', o).onclick = async () => {
+    const wybrane = $$('[data-krok]:checked', o).map(x => kroki[+x.dataset.krok]);
+    const zach = $('#zachowajStare', o);
+    const klikaj = [...new Set([...(zach && zach.checked ? stare : []), ...wybrane])];
+    try {
+      await api(`/api/p/${encodeURIComponent(S.pid)}/uruchom/konf`, {method: 'POST', body: {konf: {...S.konf.konf, klikaj}}});
+      o.zamknij(); S.konf = null; toast(`Zapisane — test kliknie: ${klikaj.join(', ')}`, 'ok');
+    } catch (e) { blad(e); }
+  };
+}
 function zaladujRamke() {
   const f = ramkaPodgladu(); if (!f) return;
   const t = S.podglad.trasa; const [sciezka, hash] = t.includes('#') ? [t.split('#')[0], '#' + t.split('#').slice(1).join('#')] : [t, ''];
+  f.onload = () => podepnijNagrywanie();             // po przeładowaniu strony nagrywanie działa dalej
   f.src = `/podglad/${encodeURIComponent(S.pid)}/${S.podglad.wersja}${sciezka.startsWith('/') ? sciezka : '/' + sciezka}${hash}`;
 }
 function skalujPodglad() {
