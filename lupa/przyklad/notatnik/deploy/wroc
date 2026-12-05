@@ -1,0 +1,12 @@
+#!/bin/bash
+# Powrót do poprzedniej wersji:  sudo /opt/notatnik/bin/wroc   (albo: wroc 1.0)
+set -uo pipefail
+APP_ROOT=${NOTATNIK_APP_ROOT:-/opt/notatnik}
+SYSTEMCTL=${NOTATNIK_SYSTEMCTL:-systemctl}
+REL=$APP_ROOT/releases
+CUR=$(basename "$(readlink -f "$APP_ROOT/current")")
+DO=${1:-$(ls -1t "$REL" | grep -vxF "$CUR" | head -1)}
+[ -n "$DO" ] && [ -d "$REL/$DO" ] || { echo "[wroc] BŁĄD: nie ma wersji do powrotu"; exit 1; }
+ln -sfn "$REL/$DO" "$APP_ROOT/current"
+$SYSTEMCTL restart notatnik
+echo "[wroc] OK — działa $DO (było: $CUR)"

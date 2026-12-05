@@ -16,12 +16,52 @@ Wrzucasz paczkę (`.tar.gz` / `.zip`) albo wskazujesz folder. Lupa:
 - **testy przed wydaniem**: test dymny w przeglądarce (PC + telefon, błędy JS, błędne odpowiedzi, zrzuty),
   **porównanie z oryginałem** (różnice zrzutów na czerwono, nowe/naprawione błędy) i uruchamianie testów, które już są w paczce
   (pytest, Playwright JS/Python);
-- **wydanie**: lista kontrolna (składnia, podbita wersja, sekrety, świeży test), podbicie wersji i pobranie paczki
-  w tym samym układzie co oryginał (ten sam katalog w środku, prawa wykonywania skryptów).
+- **wydanie**: lista kontrolna (składnia, podbita wersja, sekrety, świeży test), podbicie wersji, pobranie paczki
+  w tym samym układzie co oryginał — albo od razu **wgranie na serwer** skryptem apki (np. `deploy/wgraj`, z automatycznym
+  powrotem przy błędzie), z ochroną przed nadpisaniem nowszej wersji, która już działa.
 
 Działa na komputerze i telefonie (osobny układ z przełącznikiem Spis / Kod / Opis / Podgląd).
 
-## Instalacja
+## Instalacja na serwerze (obok apki, którą Lupa ma wgrywać)
+
+Z rozpakowanej paczki Lupy na serwerze:
+
+```bash
+sudo bash deploy/zainstaluj.sh --wgraj /opt/panel-app/bin/wgraj --wroc /opt/panel-app/bin/wroc
+sudo grep LUPA_HASLO /etc/lupa.env          # hasło do logowania
+```
+
+Instalator tworzy użytkownika systemowego `lupa`, kod kładzie w `/opt/lupa`, dane w `/var/lib/lupa`, ustawienia
+w `/etc/lupa.env` i uruchamia usługę `lupa` na `127.0.0.1:8800`. Aktualizacja Lupy = to samo polecenie z nowej paczki
+(dane i hasło zostają). Ścieżki po `--wgraj`/`--wroc` to skrypty wgrywania Twojej apki — Lupa sama je pokazuje
+w zakładce **Wydanie → Ustawienia wgrywania** (odczytuje je z komentarzy w `deploy/wgraj` i `deploy/wroc` z paczki).
+
+Bezpieczeństwo:
+- `lupa` może przez sudo uruchomić **tylko** te dwa skrypty (wpis `/etc/sudoers.d/lupa`), a `wgraj` — tylko
+  z paczką z własnego katalogu danych. Wgranie i powrót wymagają ponownego podania hasła Lupy.
+- `lupa` nie jest w grupie `docker` ani nie ma innych uprawnień — kopia apki uruchomiona w podglądzie czy w teście
+  nie zatrzyma prawdziwych kontenerów ani usług, a prawdziwe dane apki (np. `/opt/panel`) są poza jej zasięgiem.
+- Kto zaloguje się do Lupy, ten może wgrać kod na serwer. Ustaw w Cloudflare Zero Trust politykę **Access** dla
+  domeny Lupy (logowanie e-mailem) — to drugi zamek obok hasła.
+
+Cloudflared — dopisz do konfiguracji istniejącego tunelu (przed regułą `- service: http_status:404`):
+
+```yaml
+  - hostname: lupa.twoja-domena.pl
+    service: http://localhost:8800
+```
+
+## Wgrywanie (zakładka Wydanie)
+
+- Lupa pokazuje trzy numery: **działa na serwerze**, **Twój oryginał** (od czego zaczynałeś) i **do wgrania**.
+- Jeśli na serwerze działa **nowsza** wersja niż Twój oryginał (np. wgrana w międzyczasie z innej rozmowy),
+  Lupa zatrzymuje wgranie — możesz jednym przyciskiem zaimportować wersję z serwera i nanieść zmiany na nią.
+- **Wgraj jako Update** tworzy paczkę (ten sam układ co oryginał), uruchamia `wgraj` i pokazuje jego log na żywo.
+  Skrypt apki sam sprawdza nową wersję po restarcie i w razie problemu wraca do poprzedniej.
+- Po udanym wgraniu: **Ustaw jako nowy oryginał** — dalsze zmiany i porównania liczą się od wgranej wersji.
+- **Wróć do poprzedniej wersji** uruchamia `wroc`. Historia wgrań z logami zostaje przy projekcie.
+
+## Instalacja ręczna (np. na komputerze, bez wgrywania)
 
 ```bash
 cd lupa

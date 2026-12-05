@@ -408,3 +408,18 @@ def zmiany_pliku(pid, rel):
     if os.path.getsize(a) != os.path.getsize(b) or _sha(a) != _sha(b):
         return [{'plik': rel, 'stan': 'zmieniony'}]
     return []
+
+
+def nowa_baza(pid, nazwa=None):
+    """Po udanym wgraniu: kopia robocza staje się nowym oryginałem (dalsze zmiany i porównania liczą się od niej).
+    Stary oryginał trafia do historia/oryginal-<czas>, więc nic nie ginie."""
+    org, rob = sciezka(pid, 'oryginal'), sciezka(pid, 'robocza')
+    kopia = sciezka(pid, 'historia', 'oryginal-%d' % time.time())
+    shutil.move(org, kopia)
+    shutil.copytree(rob, org, symlinks=True, ignore=shutil.ignore_patterns('__pycache__', '.pytest_cache'))
+    m = meta(pid)
+    m['poprzednie_oryginaly'] = (m.get('poprzednie_oryginaly') or []) + [{'nazwa': m['nazwa'], 'kopia': os.path.basename(kopia), 't': time.time()}]
+    if nazwa:
+        m['nazwa'] = nazwa
+    zapisz_meta(pid, m)
+    return m

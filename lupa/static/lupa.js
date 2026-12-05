@@ -911,13 +911,91 @@ async function widokWydanie() {
       ${d.sekrety.length ? `<p class="szary maly">Możliwe sekrety — zaznacz, żeby ich NIE pakować:</p>${d.sekrety.map(s => `<label class="rzad maly"><input type="checkbox" data-pomin="${esc(s)}"> <span class="mono">${esc(s)}</span></label>`).join('')}` : ''}
       <p>Plik: <b class="mono">${esc(d.nazwa_paczki)}</b> <span class="slaby maly">(ten sam układ katalogów i prawa plików co oryginał)</span></p>
       <a class="btn ${d.stan === 'błąd' ? '' : 'pri'}" id="pobierz" href="#">⬇ Pobierz paczkę</a>
-      ${d.stan === 'błąd' ? '<p class="blad maly">Są błędy — paczkę możesz pobrać, ale lepiej najpierw je poprawić.</p>' : ''}</div></div>`;
+      ${d.stan === 'błąd' ? '<p class="blad maly">Są błędy — paczkę możesz pobrać, ale lepiej najpierw je poprawić.</p>' : ''}</div>
+    <div class="karta" id="wdrozenie"><h3>Wgraj na serwer</h3><div class="ladowanie">Sprawdzam serwer…</div></div></div>`;
+  rysujWdrozenie(d);
   $$('[data-podbij]').forEach(b => b.onclick = async () => {
     const v = d.wersje[+b.dataset.podbij];
     try { const r = await api(`/api/p/${pid}/wydanie/podbij`, {method: 'POST', body: {plik: v.plik, nazwa: v.nazwa, nowa: $('#nw' + b.dataset.podbij).value, wpis: $('#wpisZmian').value}});
       toast(r.zrobione.join(' · '), 'ok'); S.plik = null; widokWydanie(); } catch (e) { blad(e); }
   });
   $('#pobierz').onclick = e => { e.preventDefault(); const pomin = $$('[data-pomin]:checked').map(x => x.dataset.pomin).join('\n'); location.href = `/api/p/${pid}/eksport?pomin=${encodeURIComponent(pomin)}`; };
+}
+/* ---------- wgrywanie na serwer (Lupa stoi na tym samym urządzeniu co apka) */
+async function rysujWdrozenie(lk) {
+  const pid = encodeURIComponent(S.pid), el = $('#wdrozenie'); if (!el) return;
+  let d; try { d = await api(`/api/p/${pid}/wdrozenie`); } catch (e) { el.innerHTML = `<h3>Wgraj na serwer</h3><p class="blad">${esc(e.message)}</p>`; return; }
+  const k = d.konf, st = d.stan, ik_ = {ok: '✅', uwaga: '⚠️', 'błąd': '⛔'};
+  const blokady = st.uwagi.filter(u => u.stan === 'błąd').length + (lk.stan === 'błąd' ? 1 : 0);
+  const kiedy = t => new Date(t * 1000).toLocaleString('pl-PL', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  el.innerHTML = `<h3>Wgraj na serwer</h3>
+    <p class="szary maly">Lupa uruchamia skrypt wgrywania, który apka już ma (${k.skrypt_wgraj ? `<code>${esc(k.skrypt_wgraj)}</code>` : 'brak w paczce'}): sprawdza nową wersję, przełącza, restartuje i kontroluje. Jeśli kontrola nie przejdzie — sam wraca do poprzedniej.</p>
+    <div class="rzad" style="gap:18px;margin:10px 0">
+      <div><div class="slaby maly">Działa na serwerze</div><b class="mono">${esc(st.serwer || '?')}</b></div>
+      <div><div class="slaby maly">Twój oryginał</div><b class="mono">${esc(st.oryginal || '?')}</b></div>
+      <div><div class="slaby maly">Do wgrania</div><b class="mono">${esc(st.robocza || '?')}</b></div>
+      <div class="slaby maly" style="align-self:end">${esc(st.stala || '')}</div></div>
+    ${st.uwagi.map(u => `<div class="punkt"><span class="ik">${ik_[u.stan]}</span><div>${esc(u.tekst)}</div></div>`).join('')}
+    ${lk.stan === 'błąd' ? '<div class="punkt"><span class="ik">⛔</span><div>Lista kontrolna wyżej ma błędy.</div></div>' : ''}
+    <div class="rzad" style="margin-top:12px">
+      <button class="btn ${blokady ? '' : 'pri'}" id="wgrajBtn" ${k.wgraj ? '' : 'disabled'}>🚀 Wgraj jako Update</button>
+      <button class="btn" id="wrocBtn" ${k.wroc ? '' : 'disabled'}>↩ Wróć do poprzedniej wersji</button>
+      ${st.katalog_serwera ? '<button class="btn" id="importSerwer" title="Nowy projekt z tego, co teraz działa — przydaje się, gdy na serwerze jest nowsza wersja">⬇ Zaimportuj wersję z serwera</button>' : ''}</div>
+    <div id="wdrKonsola" style="display:none;margin-top:12px"><b id="wdrTytul"></b><div class="konsola" id="wdrLog" style="max-height:50vh"></div><div id="wdrPo"></div></div>
+    ${d.historia.length ? `<details style="margin-top:12px"><summary>Historia wgrań (${d.historia.length})</summary>${d.historia.map(h => `<details style="margin:6px 0"><summary>${h.ok ? '✅' : '⛔'} ${kiedy(h.czas)} — ${esc(h.rodzaj)} <b class="mono">${esc(h.wersja || '')}</b> ${h.paczka ? `<span class="slaby maly">${esc(h.paczka)}</span>` : ''}</summary><div class="konsola">${esc((h.log || []).join('\n'))}</div></details>`).join('')}</details>` : ''}
+    <details style="margin-top:12px"><summary class="maly">Ustawienia wgrywania <span class="slaby">— ${esc(k.wyjasnienie || '')}</span></summary>
+      <div class="kolumna" style="margin-top:10px">
+        <label>Polecenie wgrania <span class="slaby maly">({paczka} = ścieżka do gotowej paczki; „sudo -n” = bez pytania o hasło, wymaga wpisu w sudoers)</span><input id="wKWgraj" value="${esc(k.wgraj || '')}" style="width:100%"></label>
+        <label>Polecenie powrotu<input id="wKWroc" value="${esc(k.wroc || '')}" style="width:100%"></label>
+        <label>Katalog działającej wersji <span class="slaby maly">(stąd Lupa czyta numer wersji na serwerze)</span><input id="wKObecna" value="${esc(k.obecna || '')}" style="width:100%"></label>
+        <div class="rzad"><button class="btn pri" id="wKZapisz">Zapisz</button><button class="btn" id="wKOdNowa">Wykryj od nowa</button></div></div></details>`;
+  const pomin = () => $$('[data-pomin]:checked').map(x => x.dataset.pomin);
+  const sledzWdr = (zid, tytul, poUdanym) => {
+    $('#wdrKonsola').style.display = ''; $('#wdrTytul').textContent = tytul + ' — trwa…'; $('#wdrLog').textContent = ''; $('#wdrPo').innerHTML = '';
+    $('#wdrKonsola').scrollIntoView({behavior: 'smooth', block: 'start'});
+    let od = 0; const t = setInterval(async () => {
+      let z; try { z = await api(`/api/zadanie/${zid}?od=${od}`); } catch (e) { clearInterval(t); return; }
+      if (z.log.length) { const l = $('#wdrLog'); l.textContent += z.log.join('\n') + '\n'; l.scrollTop = l.scrollHeight; od = z.log_dl; }
+      if (z.stan !== 'trwa') {
+        clearInterval(t); const ok = z.stan === 'gotowe' && z.wynik && z.wynik.ok;
+        $('#wdrTytul').textContent = tytul + (ok ? ' — ✔ udane' : ' — ✘ nie wyszło' + (z.blad ? ': ' + z.blad : ''));
+        if (ok && poUdanym) poUdanym();
+      }
+    }, 900);
+  };
+  const zapytajHaslo = (tytul, opis, przycisk, mimo) => new Promise(res => {
+    const o = okno(tytul, `<p>${opis}</p><label>Hasło Lupy (potwierdzenie)<input type="password" id="potwHaslo" autocomplete="current-password" style="width:100%"></label>
+      ${mimo ? `<label class="rzad maly" style="margin-top:10px"><input type="checkbox" id="mimoTo"> Wiem, że są ostrzeżenia ⛔ — wgraj mimo to</label>` : ''}`,
+      `<button class="btn" data-zamknij>Anuluj</button><button class="btn pri" id="potwOk">${przycisk}</button>`);
+    setTimeout(() => $('#potwHaslo', o).focus(), 50);
+    const ok = () => { const h = $('#potwHaslo', o).value; const m = mimo ? $('#mimoTo', o).checked : false; o.zamknij(); res({haslo: h, mimo_to: m}); };
+    $('#potwOk', o).onclick = ok; $('#potwHaslo', o).onkeydown = e => { if (e.key === 'Enter') ok(); };
+  });
+  $('#wgrajBtn').onclick = async () => {
+    const p = await zapytajHaslo('Wgrać ' + (st.robocza || 'nową wersję') + ' na serwer?',
+      `Na serwerze działa <b>${esc(st.serwer || '?')}</b>. Po wgraniu apka zrestartuje się w wersji <b>${esc(st.robocza || '?')}</b>; jeśli kontrola po restarcie nie przejdzie, skrypt sam wróci do poprzedniej.`, '🚀 Wgraj', blokady > 0);
+    if (!p.haslo) return;
+    try {
+      const r = await api(`/api/p/${pid}/wdrozenie/wgraj`, {method: 'POST', body: {...p, pomin: pomin()}});
+      sledzWdr(r.zadanie, 'Wgrywanie', () => {
+        $('#wdrPo').innerHTML = `<div class="punkt"><span class="ik">✅</span><div>Wgrane. Ustawić tę wersję jako nowy punkt odniesienia (oryginał)? Dalsze zmiany i porównania będą liczone od niej.
+          <div style="margin-top:6px"><button class="btn pri maly" id="nowaBaza">Ustaw jako nowy oryginał</button></div></div></div>`;
+        $('#nowaBaza').onclick = async () => {
+          try { const r2 = await api(`/api/p/${pid}/wdrozenie/nowa-baza`, {method: 'POST', body: {}}); toast('Nowy oryginał: ' + r2.nazwa, 'ok'); S.spis = null; S.plik = null; widokWydanie(); } catch (e) { blad(e); }
+        };
+      });
+    } catch (e) { blad(e); }
+  };
+  $('#wrocBtn').onclick = async () => {
+    const p = await zapytajHaslo('Wrócić do poprzedniej wersji?', 'Serwer przełączy się na wersję sprzed ostatniego wgrania i zrestartuje apkę.', '↩ Wróć', false);
+    if (!p.haslo) return;
+    try { sledzWdr((await api(`/api/p/${pid}/wdrozenie/wroc`, {method: 'POST', body: p})).zadanie, 'Powrót'); } catch (e) { blad(e); }
+  };
+  const im = $('#importSerwer'); if (im) im.onclick = async () => {
+    try { const r = await api(`/api/p/${pid}/wdrozenie/import-z-serwera`, {method: 'POST', body: {}}); toast('Zaimportowano: ' + r.projekt.nazwa, 'ok'); location.hash = `#/p/${encodeURIComponent(r.projekt.id)}`; } catch (e) { blad(e); }
+  };
+  $('#wKZapisz').onclick = async () => { await api(`/api/p/${pid}/wdrozenie/konf`, {method: 'POST', body: {konf: {wgraj: $('#wKWgraj').value, wroc: $('#wKWroc').value, obecna: $('#wKObecna').value}}}); toast('Zapisano', 'ok'); rysujWdrozenie(lk); };
+  $('#wKOdNowa').onclick = async () => { await api(`/api/p/${pid}/wdrozenie/konf`, {method: 'POST', body: {od_nowa: true}}); rysujWdrozenie(lk); };
 }
 function nastepnaWersja(v) { const m = v.match(/^(.*?)(\d+)(\D*)$/); return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') + m[3] : v; }
 

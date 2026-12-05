@@ -12,7 +12,7 @@ import os, re, sys, json, time, hmac, hashlib, secrets, threading, http.client, 
 from flask import Flask, request, jsonify, send_from_directory, send_file, Response, abort, redirect, make_response
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from silnik import projekty, struktura, uruchom, testy, wydanie, ai, pojecia, sekrety  # noqa: E402
+from silnik import wdrozenie, projekty, struktura, uruchom, testy, wydanie, ai, pojecia, sekrety  # noqa: E402
 
 TU = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=None)
@@ -547,6 +547,122 @@ def eksport(pid):
     pomin = [x for x in request.args.get('pomin', '').split('\n') if x]
     nazwa, dane = projekty.eksportuj(pid, wydanie.nazwa_paczki(pid), pomin)
     return Response(dane, mimetype='application/gzip', headers={'Content-Disposition': "attachment; filename*=UTF-8''" + urllib.parse.quote(nazwa)})
+
+
+# ================================================================== wgrywanie na serwer (Lupa na tym samym urządzeniu co apka)
+
+def _konf_wdrozenia(pid):
+    m = projekty.meta(pid)
+    if not m.get('wdrozenie'):
+        m['wdrozenie'] = wdrozenie.wykryj(pid, struktura.mapa(pid))
+        projekty.zapisz_meta(pid, m)
+    return m['wdrozenie']
+
+
+def _potwierdz_haslem(d):
+    """Wgranie / powrót zmienia działającą apkę — wymagamy hasła jeszcze raz (z tym samym limitem prób co logowanie)."""
+    ip = _ip()
+    proby = [t for t in _PROBY.get(ip, []) if t > time.time() - 600]
+    if len(proby) >= 10:
+        raise projekty.BladProjektu('za dużo prób — odczekaj 10 minut')
+    if not hmac.compare_digest((d.get('haslo') or '').strip().encode(), _haslo().encode()):
+        _PROBY[ip] = proby + [time.time()]
+        raise projekty.BladProjektu('złe hasło')
+
+
+@app.get('/api/p/<pid>/wdrozenie')
+def wdrozenie_info(pid):
+    k = _konf_wdrozenia(pid)
+    st = wdrozenie.stan(pid, k, struktura.mapa(pid), struktura.mapa(pid, 'oryginal'))
+    return jsonify(konf=k, stan=st, historia=wdrozenie.historia(pid), nazwa_paczki=wydanie.nazwa_paczki(pid))
+
+
+@app.post('/api/p/<pid>/wdrozenie/konf')
+def wdrozenie_konf(pid):
+    d = _j()
+    m = projekty.meta(pid)
+    if d.get('od_nowa'):
+        m['wdrozenie'] = wdrozenie.wykryj(pid, struktura.mapa(pid))
+    else:
+        k = dict(m.get('wdrozenie') or {})
+        for pole in ('wgraj', 'wroc', 'obecna'):
+            if pole in d.get('konf', {}):
+                k[pole] = str(d['konf'][pole]).strip()
+        m['wdrozenie'] = k
+    projekty.zapisz_meta(pid, m)
+    return jsonify(konf=m['wdrozenie'])
+
+
+@app.post('/api/p/<pid>/wdrozenie/wgraj')
+def wdrozenie_wgraj(pid):
+    d = _j()
+    _potwierdz_haslem(d)
+    k = _konf_wdrozenia(pid)
+    if not k.get('wgraj'):
+        raise projekty.BladProjektu('brak polecenia wgrywania w ustawieniach')
+    st = wdrozenie.stan(pid, k, struktura.mapa(pid), struktura.mapa(pid, 'oryginal'))
+    blokady = [u['tekst'] for u in st['uwagi'] if u['stan'] == 'błąd']
+    lk = wydanie.lista_kontrolna(pid)
+    blokady += [p['tytul'] for p in lk['punkty'] if p['stan'] == 'błąd']
+    if blokady and not d.get('mimo_to'):
+        raise projekty.BladProjektu('wstrzymane: ' + '; '.join(blokady))
+    nazwa, dane = projekty.eksportuj(pid, wydanie.nazwa_paczki(pid), d.get('pomin') or [])
+    kat = projekty.sciezka(pid, 'wydania')
+    os.makedirs(kat, exist_ok=True)
+    paczka = os.path.join(kat, nazwa)
+    with open(paczka, 'wb') as f:
+        f.write(dane)
+    os.chmod(paczka, 0o644)
+    wersja = st['robocza']
+
+    def praca(zad):
+        zad['log'].append('Paczka: %s (%d KB)' % (paczka, len(dane) // 1024))
+        return wdrozenie.wgraj(zad, pid, k, paczka, wersja)
+    return jsonify(zadanie=uruchom.zadanie('wgranie ' + (wersja or nazwa), praca)['id'])
+
+
+@app.post('/api/p/<pid>/wdrozenie/wroc')
+def wdrozenie_wroc(pid):
+    d = _j()
+    _potwierdz_haslem(d)
+    k = _konf_wdrozenia(pid)
+    if not k.get('wroc'):
+        raise projekty.BladProjektu('brak polecenia powrotu w ustawieniach')
+    do = (d.get('do') or '').strip() or None
+    if do and not re.fullmatch(r'[\w.-]{1,40}', do):
+        raise projekty.BladProjektu('zła wersja')
+    return jsonify(zadanie=uruchom.zadanie('powrót', lambda zad: wdrozenie.wroc(zad, pid, k, do))['id'])
+
+
+@app.post('/api/p/<pid>/wdrozenie/nowa-baza')
+def wdrozenie_nowa_baza(pid):
+    nazwa = wydanie.nazwa_paczki(pid)
+    for w in ('oryginal', 'robocza'):
+        uruchom.stop(pid, w)
+    projekty.nowa_baza(pid, nazwa)                 # ustawienia uruchamiania i wgrywania zostają
+    return jsonify(ok=True, nazwa=nazwa)
+
+
+@app.post('/api/p/<pid>/wdrozenie/import-z-serwera')
+def wdrozenie_import(pid):
+    k = _konf_wdrozenia(pid)
+    kat = os.path.realpath(k.get('obecna') or '')
+    if not k.get('obecna') or not os.path.isdir(kat):
+        raise projekty.BladProjektu('nie widzę działającej wersji (ustaw „katalog działającej wersji”)')
+    st = wdrozenie.stan(pid, k, struktura.mapa(pid), struktura.mapa(pid, 'oryginal'))
+    stara = projekty.meta(pid)
+    nazwa = stara['nazwa']
+    if st['oryginal'] and st['serwer'] and st['oryginal'] in nazwa:
+        nazwa = nazwa.replace(st['oryginal'], st['serwer'])
+    else:
+        nazwa = 'serwer-' + os.path.basename(kat) + '.tar.gz'
+    nowy = projekty.importuj(nazwa, folder=kat)
+    su = stara.get('uklad') or {}                                  # paczka z niego ma mieć taki sam układ jak dotychczasowe
+    nowy['uklad'] = dict(nowy['uklad'], prefiks=su.get('prefiks', ''), format=su.get('format', 'tar.gz'))
+    nowy['nazwa'] = nazwa
+    nowy['wdrozenie'] = k
+    projekty.zapisz_meta(nowy['id'], nowy)
+    return jsonify(projekt=nowy)
 
 
 # ================================================================== podgląd na żywo: apka przez Lupę (działa też przez cloudflared / z telefonu)

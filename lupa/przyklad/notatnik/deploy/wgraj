@@ -1,0 +1,28 @@
+#!/bin/bash
+# Wgranie nowej wersji notatnika:  sudo /opt/notatnik/bin/wgraj notatnik-1.x.tar.gz
+# Rozpakowuje obok obecnej wersji → przełącza „current” → restart → kontrola. Kontrola nie przeszła = powrót do poprzedniej.
+set -uo pipefail
+APP_ROOT=${NOTATNIK_APP_ROOT:-/opt/notatnik}
+SYSTEMCTL=${NOTATNIK_SYSTEMCTL:-systemctl}
+CHECK=${NOTATNIK_CHECK:-"curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8090/api/version"}
+REL=$APP_ROOT/releases
+log() { echo "[wgraj] $*"; }
+die() { log "BŁĄD: $*"; exit 1; }
+
+[ $# -ge 1 ] && [ -f "$1" ] || die "podaj paczkę: sudo $0 notatnik-1.x.tar.gz"
+mkdir -p "$REL"
+STAGE=$(mktemp -d "$REL/.nowa-XXXXXX")
+tar -xzf "$1" -C "$STAGE" --no-same-owner || die "nie da się rozpakować"
+[ -f "$STAGE/notatnik/app.py" ] && STAGE="$STAGE/notatnik"          # paczka z katalogiem w środku
+VER=$(grep -m1 -oP "^APP_VERSION = '\K[^']+" "$STAGE/app.py") || die "w app.py nie ma APP_VERSION"
+DEST=$REL/$VER
+[ -e "$DEST" ] && DEST=$REL/$VER-$(date +%s)
+mv -- "$STAGE" "$DEST"
+PREV=$(readlink -f "$APP_ROOT/current" || true)
+ln -sfn "$DEST" "$APP_ROOT/current"
+log "wersja $VER → restart"
+$SYSTEMCTL restart notatnik
+if $CHECK; then echo; log "OK — działa wersja $VER"; exit 0; fi
+log "kontrola nie przeszła → wracam do $(basename "$PREV")"
+[ -n "$PREV" ] && ln -sfn "$PREV" "$APP_ROOT/current" && $SYSTEMCTL restart notatnik
+exit 1
