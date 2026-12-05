@@ -1,0 +1,6 @@
+/* ===== Karteczki z notatkami (siatka) */
+#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;padding:0 18px 18px}
+.karta{position:relative;padding:14px;border-radius:var(--promien);color:#222;min-height:80px;box-shadow:0 4px 14px #0006;white-space:pre-wrap}
+.karta .usun{position:absolute;top:6px;right:8px;background:none;color:#0008;padding:0;font-size:16px}
+.karta:hover{transform:rotate(-1deg)}
+.pusto{color:#8a929a;padding:20px 18px}

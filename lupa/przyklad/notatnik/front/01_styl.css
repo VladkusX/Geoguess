@@ -1,0 +1,10 @@
+/* ===== Wygląd ogólny: kolory, czcionka, nagłówek */
+:root{--tlo:#1d2025;--tekst:#e9ecef;--akcent:#7cc4ff;--promien:10px}
+body{margin:0;background:var(--tlo);color:var(--tekst);font-family:system-ui,sans-serif;font-size:15px}
+header{display:flex;align-items:baseline;gap:10px;padding:14px 18px;border-bottom:1px solid #ffffff1a}
+header h1{margin:0;font-size:20px}
+#wersja{color:#8a929a;font-size:12px}
+form{display:flex;gap:8px;padding:14px 18px}
+input#tekst{flex:1;padding:9px 12px;border-radius:var(--promien);border:1px solid #ffffff26;background:#0f1114;color:inherit}
+button{padding:9px 16px;border:0;border-radius:var(--promien);background:var(--akcent);color:#06223a;font-weight:600;cursor:pointer}
+@media (max-width:600px){ form{flex-wrap:wrap} input#tekst{flex-basis:100%} }

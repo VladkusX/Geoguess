@@ -1,0 +1,6 @@
+flask>=3.0
+playwright>=1.40
+pillow>=10.0
+pyyaml>=6.0
+# opcjonalnie — przycisk „Wyjaśnij (AI)”:
+# anthropic>=0.70

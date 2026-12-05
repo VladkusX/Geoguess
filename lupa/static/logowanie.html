@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lupa — logowanie</title><link rel="icon" href="/static/ikona.svg"><link rel="stylesheet" href="/static/lupa.css"><meta name="theme-color" content="#101214"></head>
+<body class="logowanie">
+<form method="post" action="/zaloguj" class="karta-log">
+  <img src="/static/ikona.svg" width="56" height="56" alt="">
+  <h1>Lupa</h1>
+  <p class="szary">Rozbieracz aplikacji. Podaj hasło — wypisuje się w konsoli przy starcie (plik <code>dane/haslo.txt</code>).</p>
+  <input type="password" name="haslo" placeholder="Hasło" autocomplete="current-password" autofocus required>
+  <p class="blad" id="blad"></p>
+  <button class="btn pri" type="submit">Wejdź</button>
+</form>
+<script>const b=new URLSearchParams(location.search).get('blad');if(b)document.getElementById('blad').textContent=b==='limit'?'Za dużo prób — odczekaj 10 minut.':'Złe hasło.';</script>
+</body></html>
