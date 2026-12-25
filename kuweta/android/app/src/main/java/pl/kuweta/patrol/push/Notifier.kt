@@ -28,6 +28,7 @@ object Notifier {
     const val ID_INFO = 300
     const val ID_REVIEW = 400
     const val ID_MONEY = 500
+    const val ID_VACATION = 100_000
     const val ID_ERROR = 900
 
     fun createChannels(context: Context) {
@@ -98,6 +99,7 @@ object Notifier {
             "reminder", "test" -> CH_REMIND to ID_REMINDER
             "ext_request" -> CH_PARTNER to ID_EXT_BASE + (ev.extensionId ?: 0)
             "review" -> CH_PARTNER to ID_REVIEW
+            "vacation_request" -> CH_PARTNER to ID_VACATION + (ev.vacationId ?: 0)
             "money_due" -> CH_REMIND to ID_MONEY
             "money_sent" -> CH_PARTNER to ID_MONEY + 1
             "money_proposal" -> CH_PARTNER to ID_MONEY + 2 + (ev.proposalId ?: 0)
@@ -130,6 +132,11 @@ object Notifier {
                 val id = ev.proposalId ?: 0
                 builder.addAction(0, "Zgoda", action(context, ActionReceiver.MONEY_APPROVE, id))
                 builder.addAction(0, "Odmowa", action(context, ActionReceiver.MONEY_REJECT, id))
+            }
+            "vacation_request" -> {
+                val id = ev.vacationId ?: 0
+                builder.addAction(0, "Zgoda", action(context, ActionReceiver.VACATION_APPROVE, id))
+                builder.addAction(0, "Odmowa", action(context, ActionReceiver.VACATION_REJECT, id))
             }
             "review" -> {
                 val cleaningId = ev.cleaningId ?: 0

@@ -25,6 +25,7 @@ data class Duty(
     @SerialName("last_cleaned_at") val lastCleanedAt: String? = null,
     @SerialName("reminders_today") val remindersToday: Int = 0,
     @SerialName("auto_extended") val autoExtended: Int = 0,
+    @SerialName("vacation_bonus") val vacationBonus: Boolean = false,
 )
 
 @Serializable
@@ -72,6 +73,17 @@ data class AppState(
     val cats: List<String> = emptyList(),
     val sounds: Map<String, SoundRef?> = emptyMap(),
     val money: Money? = null,
+    val vacations: List<Vacation> = emptyList(),
+)
+
+@Serializable
+data class Vacation(
+    val id: Int,
+    @SerialName("user_id") val userId: Int,
+    @SerialName("user_name") val userName: String,
+    val start: String,
+    val end: String,
+    val status: String,
 )
 
 @Serializable
@@ -206,6 +218,7 @@ data class PushEvent(
     @SerialName("cleaning_id") val cleaningId: Int? = null,
     @SerialName("transfer_id") val transferId: Int? = null,
     @SerialName("proposal_id") val proposalId: Int? = null,
+    @SerialName("vacation_id") val vacationId: Int? = null,
     val level: Int? = null,
 )
 

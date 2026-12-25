@@ -382,13 +382,13 @@ def tick(conn, bus: Bus, t: datetime | None = None) -> list[str]:
     tr = transfer_for(conn, period)
     today_s = today.isoformat()
     if not tr:
-        if h["money_payer_reminded_on"] != today_s and schedule.can_notify(core.settings_of(payer), t, core.TZ):
+        if h["money_payer_reminded_on"] != today_s and schedule.can_notify(core.live_settings(conn, payer), t, core.TZ):
             body = core.fmt(random.choice(PAYER_REMINDERS), conn, name=payer["name"], partner=receiver["name"],
                             amount=fmt_eur(h["money_amount"]), day=today.day)
             bus.notify(payer["id"], "money_due", "💶 Składka do przelania", body, ttl_min=180)
             conn.execute("UPDATE household SET money_payer_reminded_on = ? WHERE id = 1", (today_s,))
             sent.append(f"money_due:{payer['id']}")
-    elif h["money_receiver_reminded_on"] != today_s and schedule.can_notify(core.settings_of(receiver), t, core.TZ):
+    elif h["money_receiver_reminded_on"] != today_s and schedule.can_notify(core.live_settings(conn, receiver), t, core.TZ):
         bus.notify(receiver["id"], "money_sent", "Potwierdź przelew",
                    f"{payer['name']} przelał(a) {fmt_eur(tr['amount'])}. Sprawdź konto i kliknij HAJS SIĘ ZGADZA.",
                    ttl_min=180, transfer_id=tr["id"])

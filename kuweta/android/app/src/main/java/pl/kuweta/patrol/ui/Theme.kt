@@ -232,6 +232,6 @@ fun Brand(modifier: Modifier = Modifier) {
 
 fun daysWord(n: Int): String = if (n == 1) "dzień" else "dni"
 
-val SHIFT_NAMES = mapOf("R" to "rano", "P" to "popołudnie", "N" to "nocka", "-" to "wolne")
+val SHIFT_NAMES = mapOf("R" to "rano", "P" to "popołudnie", "N" to "nocka", "-" to "wolne", "U" to "urlop")
 
-val SHIFT_COLORS: Map<String, Color> = mapOf("R" to Mint, "P" to Orange, "N" to Ink, "-" to Paper)
+val SHIFT_COLORS: Map<String, Color> = mapOf("R" to Mint, "P" to Orange, "N" to Ink, "-" to Paper, "U" to Yellow)

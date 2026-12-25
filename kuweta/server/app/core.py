@@ -78,6 +78,15 @@ CREATE TABLE IF NOT EXISTS sounds (
     size INTEGER NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS vacations (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
 CREATE TABLE IF NOT EXISTS pair_codes (
     code TEXT PRIMARY KEY,
     user_id INTEGER,
@@ -122,7 +131,7 @@ def migrate(conn: sqlite3.Connection) -> None:
     for col in ("sound_reminder", "sound_partner"):
         if col not in cols:
             conn.execute(f"ALTER TABLE household ADD COLUMN {col} INTEGER")
-    for col in ("review_cleaning_id INTEGER", "review_reminded_at TEXT"):
+    for col in ("review_cleaning_id INTEGER", "review_reminded_at TEXT", "vacation_bonus_id INTEGER"):
         if col.split()[0] not in cols:
             conn.execute(f"ALTER TABLE household ADD COLUMN {col}")
     if "status" not in {r["name"] for r in conn.execute("PRAGMA table_info(cleanings)")}:
@@ -215,6 +224,20 @@ def partner_of(conn, user_id: int) -> sqlite3.Row | None:
 
 def settings_of(user: sqlite3.Row) -> dict:
     return schedule.normalize_settings(json.loads(user["settings"] or "{}"))
+
+
+def live_settings(conn, user: sqlite3.Row) -> dict:
+    """Grafik z nałożonym zatwierdzonym urlopem (kod U = bez pracy). Do edycji grafiku służy settings_of."""
+    s = settings_of(user)
+    s["overrides"] = dict(s["overrides"])
+    for v in conn.execute(
+        "SELECT start_date, end_date FROM vacations WHERE user_id = ? AND status = 'approved'", (user["id"],)
+    ):
+        day, end = date.fromisoformat(v["start_date"]), date.fromisoformat(v["end_date"])
+        while day <= end:
+            s["overrides"][day.isoformat()] = "U"
+            day += timedelta(days=1)
+    return s
 
 
 def register(conn, bus: Bus, name: str, code: str, admin_code: str) -> dict:
@@ -395,6 +418,30 @@ def best_streak(conn, user_id: int) -> int:
     return best
 
 
+def apply_vacation_bonus(conn) -> None:
+    """Termin wypada w zatwierdzonym urlopie dyżurnego: jeden dzień gratis, raz na dyżur, bez ruszania serii."""
+    h = household(conn)
+    if not h["due_date"] or h["vacation_bonus_id"] is not None or pending_review(conn):
+        return
+    v = conn.execute(
+        "SELECT id FROM vacations WHERE user_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ?",
+        (h["assignee_id"], h["due_date"], h["due_date"]),
+    ).fetchone()
+    if v:
+        due = date.fromisoformat(h["due_date"]) + timedelta(days=1)
+        conn.execute("UPDATE household SET due_date = ?, vacation_bonus_id = ? WHERE id = 1", (due.isoformat(), v["id"]))
+
+
+def revoke_vacation_bonus(conn, vacation_id: int) -> None:
+    """Odwołany urlop zabiera dzień gratis, ale nie robi z tego od razu spóźnienia."""
+    h = household(conn)
+    if h["vacation_bonus_id"] != vacation_id:
+        return
+    due = date.fromisoformat(h["due_date"])
+    due = min(due, max(due - timedelta(days=1), now().date()))
+    conn.execute("UPDATE household SET due_date = ?, vacation_bonus_id = NULL WHERE id = 1", (due.isoformat(),))
+
+
 def pending_extension(conn) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM extensions WHERE status = 'pending' ORDER BY id DESC LIMIT 1").fetchone()
 
@@ -455,10 +502,12 @@ def approve_cleaning(conn, bus: Bus, cleaning_id: int) -> dict:
     conn.execute("UPDATE cleanings SET status = 'approved' WHERE id = ?", (cleaning_id,))
     conn.execute(
         "UPDATE household SET assignee_id = ?, due_date = ?, extended = 0, partner_alerted_on = NULL, "
-        "last_reminder_at = NULL, reminders_today = 0, review_cleaning_id = NULL, review_reminded_at = NULL "
-        "WHERE id = 1",
+        "last_reminder_at = NULL, reminders_today = 0, review_cleaning_id = NULL, review_reminded_at = NULL, "
+        "vacation_bonus_id = NULL WHERE id = 1",
         (next_assignee, next_due.isoformat()),
     )
+    apply_vacation_bonus(conn)
+    next_due = date.fromisoformat(household(conn)["due_date"])
     conn.execute(
         "UPDATE extensions SET status = 'cancelled', decided_at = ? WHERE status = 'pending'", (t.isoformat(),)
     )
@@ -617,6 +666,7 @@ def tick(conn, bus: Bus, t: datetime | None = None) -> list[str]:
     """Wywoływane co minutę. Zwraca listę wysłanych powiadomień (do testów i logów)."""
     t = t or now()
     sent: list[str] = []
+    apply_vacation_bonus(conn)
     h = household(conn)
     review = pending_review(conn)
     if review:
@@ -626,7 +676,7 @@ def tick(conn, bus: Bus, t: datetime | None = None) -> list[str]:
         last = datetime.fromisoformat(h["review_reminded_at"]) if h["review_reminded_at"] else None
         if reviewer and cleaner:
             interval = timedelta(minutes=max(5, reviewer["notify_interval_min"]))
-            if schedule.can_notify(settings_of(reviewer), t, TZ) and (last is None or t - last >= interval - timedelta(seconds=30)):
+            if schedule.can_notify(live_settings(conn, reviewer), t, TZ) and (last is None or t - last >= interval - timedelta(seconds=30)):
                 bus.notify(reviewer["id"], "review", "Potwierdź kuwetę",
                            f"{cleaner['name']} czeka, aż potwierdzisz, że kuweta lśni. Zajrzyj i kliknij.",
                            ttl_min=20, cleaning_id=review["id"])
@@ -649,7 +699,7 @@ def tick(conn, bus: Bus, t: datetime | None = None) -> list[str]:
     sent_today = h["reminders_today"] if h["reminders_day"] == today.isoformat() else 0
     last = datetime.fromisoformat(h["last_reminder_at"]) if h["last_reminder_at"] else None
     interval = timedelta(minutes=max(5, assignee["notify_interval_min"]))
-    if schedule.can_notify(settings_of(assignee), t, TZ) and (last is None or t - last >= interval - timedelta(seconds=30)):
+    if schedule.can_notify(live_settings(conn, assignee), t, TZ) and (last is None or t - last >= interval - timedelta(seconds=30)):
         level = min(reminder_level(overdue, sent_today, auto), h["max_level"])
         category = "extension" if (h["extended"] or auto) and random.random() < 0.5 else "reminder"
         values = dict(name=assignee["name"], partner=partner["name"] if partner else "", days=overdue)
@@ -672,7 +722,7 @@ def tick(conn, bus: Bus, t: datetime | None = None) -> list[str]:
         partner
         and overdue >= 1
         and h["partner_alerted_on"] != today.isoformat()
-        and schedule.can_notify(settings_of(partner), t, TZ)
+        and schedule.can_notify(live_settings(conn, partner), t, TZ)
     ):
         body = fmt(pick_message(conn, "partner"), conn, name=assignee["name"], partner=partner["name"], days=overdue)
         title = "Donos: kuweta przedłużona automatycznie" if auto else "Donos z kuwety"
@@ -696,7 +746,7 @@ def state(conn, user: sqlite3.Row) -> dict:
     h = household(conn)
     partner = partner_of(conn, user["id"])
     by_id = {u["id"]: u for u in users(conn)}
-    s = settings_of(user)
+    s = live_settings(conn, user)
 
     duty = None
     if h["assignee_id"] and h["due_date"]:
@@ -712,6 +762,7 @@ def state(conn, user: sqlite3.Row) -> dict:
             "days_left": (due - today).days,
             "extended": h["extended"],
             "auto_extended": auto_extended_days(conn, h, today),
+            "vacation_bonus": (h["vacation_bonus_id"] or 0) > 0,
             "interval_days": h["interval_days"],
             "next_name": nxt["name"] if nxt else "?",
             "next_in_days": max((due - today).days, 0) + h["interval_days"],

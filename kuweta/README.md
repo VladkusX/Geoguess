@@ -19,17 +19,18 @@ Telefon A ─┐                    ┌─ Telefon B
 - **Grafik**: cykl dni (R/P/N/wolne) i data startu. Gotowe szablony:
   - pięciobrygadówka: `R R P P N N - - - -`
   - pn–pt, 3 zmiany rotowane co tydzień: `N×5 - - P×5 - - R×5 - -`
-  - do tego wyjątki na pojedyncze dni (urlop, L4, zamiana).
+  - do tego wyjątki na pojedyncze dni (L4, zamiana).
 - **Kiedy cisza**:
   - praca + 30 min dojazdu przed zmianą,
   - po popołudniówce i nocce jeszcze **godzina męczenia**, potem sen (po nocce 7 h, po popołudniówce cisza nocna 23–8),
   - po rannej zmianie nie ma snu.
   - Wszystkie wartości da się zmienić w zakładce Grafik.
+- **Urlop**: w zakładce Grafik wybierasz daty od-do, druga osoba zatwierdza. Na każdą kuwetę z terminem w urlopie jest jeden dzień gratis, a seria zostaje.
 - **Eskalacja**: pierwsze przypomnienie dnia ma poziom 1, drugie poziom 2, trzecie poziom 3, a od czwartego leci już najostrzej (poziom 4). Jeśli termin minie, a nikt nie kliknie „Ogarnięte” ani nie poprosi o +1 dzień, dyżur przedłuża się automatycznie i przypomnienia lecą od razu na poziomie 4, a druga osoba dostaje donos. Gdy prośba o przedłużenie czeka na odpowiedź, dzień po terminie zaczyna się od poziomu 3. Admin może ograniczyć maksymalny poziom.
 - **Przedłużenie**: „Nie dam rady → +1 dzień” wysyła prośbę. Druga osoba klika Zgoda/Odmowa (także prosto z powiadomienia). Do czasu zgody przypomnienia lecą dalej. Po zgodzie termin przesuwa się o dzień, a następnego dnia teksty wypominają przedłużenie.
 - **Streak**: liczba sprzątnięć z rzędu na czas i bez przedłużania. Na ekranie głównym jest też kolejny gracz i za ile dni.
 - **Koty**: admin dodaje imiona kotów, a powiadomienia ich używają („Beżi już patrzy, żeby zeszczać się na panele”). W tekstach: `{cat}` to losowy kot, `{cats}` to wszystkie koty.
-- **Kalendarz** w zakładce Grafik: cykl ustawiasz raz i powtarza się sam. Urlop, zamianę czy nadgodziny poprawiasz, stukając dzień. Zmiana zapisuje się od razu, a każdy edytuje swój grafik.
+- **Kalendarz** w zakładce Grafik: cykl ustawiasz raz i powtarza się sam. Zamianę czy nadgodziny poprawiasz, stukając dzień. Zmiana zapisuje się od razu, a każdy edytuje swój grafik.
 - **Dźwięki**: domyślnie przypomnienia miauczą, a wiadomości od drugiej osoby robią krótkie „mrrp”. Admin może wgrać własne pliki (mp3/ogg/wav/m4a, do 2 MB) w zakładce Admin → Dźwięki powiadomień i przypisać je do przypomnień albo wiadomości. Oba telefony pobiorą je same. Dźwięk gra aplikacja, więc w trybie cichym i w trybie Nie przeszkadzać jest cisza (zostają wibracje).
 - **Ranking miesiąca**, **widżet** na ekran główny, **własne teksty** dopisywane przez admina.
 

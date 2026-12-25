@@ -139,6 +139,24 @@ fun HomeScreen(onLogout: () -> Unit, onRanking: () -> Unit) {
             Text("Przedłużone ${duty.extended}x. Koty pamiętają.", fontWeight = FontWeight.Bold)
         }
 
+        val today = LocalDate.now().toString()
+        val away = s.vacations.filter { it.status == "approved" && it.start <= today }
+        if (away.isNotEmpty() || duty?.vacationBonus == true) {
+            val who = away.map { "${it.userName}: urlop do ${shortDate(it.end)}" }
+            val bonus = if (duty?.vacationBonus == true) listOf("kuweta +1 dzień gratis") else emptyList()
+            Text("🌴 " + (who + bonus).joinToString(" · "), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+        }
+
+        s.vacations.filter { it.status == "pending" && it.userId != s.me.id }.forEach { v ->
+            BrutalCard(bg = Orange) {
+                Text("🌴 ${v.userName.uppercase()} CHCE URLOP: ${vacationRange(v)}", style = MaterialTheme.typography.titleMedium.copy(fontSize = dsp(14)), color = Paper)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BrutalButton("Zgoda", { act({ it.decideVacation(v.id, true) }, "Urlop zatwierdzony") }, Modifier.weight(1f), bg = Paper, fg = Ink, enabled = !busy, small = true)
+                    BrutalButton("Odmowa", { act({ it.decideVacation(v.id, false) }, "Urlop odrzucony") }, Modifier.weight(1f), enabled = !busy, small = true)
+                }
+            }
+        }
+
         s.pendingExtension?.let { ext ->
             BrutalCard(bg = if (ext.mine) Paper else Orange) {
                 if (ext.mine) {

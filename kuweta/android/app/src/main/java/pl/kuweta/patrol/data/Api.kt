@@ -86,6 +86,16 @@ class Api(private val prefs: Prefs) {
         call("POST", "/api/extensions/$id/decide", buildJsonObject { put("approve", approve) }.toString())
     }
 
+    suspend fun requestVacation(start: String, end: String) {
+        call("POST", "/api/vacations", buildJsonObject { put("start", start); put("end", end) }.toString())
+    }
+
+    suspend fun decideVacation(id: Int, approve: Boolean) {
+        call("POST", "/api/vacations/$id/decide", buildJsonObject { put("approve", approve) }.toString())
+    }
+
+    suspend fun cancelVacation(id: Int) { call("DELETE", "/api/vacations/$id") }
+
     suspend fun reviewCleaning(id: Int, approve: Boolean) {
         call("POST", "/api/cleanings/$id/review", buildJsonObject { put("approve", approve) }.toString())
     }

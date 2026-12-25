@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import core, money, schedule
+from . import core, money, schedule, vacation
 
 log = logging.getLogger("kuweta")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -120,6 +120,11 @@ class SoundSlotIn(BaseModel):
     sound_id: int | None = None
 
 
+class VacationIn(BaseModel):
+    start: str
+    end: str
+
+
 class ExpenseIn(BaseModel):
     amount_cents: int
     category: str = ""
@@ -159,7 +164,7 @@ async def register(body: RegisterIn):
 
 @app.get("/api/state")
 async def get_state(user=Depends(current_user)):
-    return {**core.state(conn, user), "money": money.state(conn, user)}
+    return {**core.state(conn, user), "money": money.state(conn, user), "vacations": vacation.state(conn)}
 
 
 @app.post("/api/clean")
@@ -170,6 +175,23 @@ async def clean(user=Depends(current_user)):
 @app.post("/api/cleanings/{cleaning_id}/review")
 async def review_cleaning(cleaning_id: int, body: DecideIn, user=Depends(current_user)):
     return core.review_cleaning(conn, bus, user, cleaning_id, body.approve)
+
+
+# ---------- urlop ----------
+
+@app.post("/api/vacations")
+async def vacation_request(body: VacationIn, user=Depends(current_user)):
+    return vacation.request(conn, bus, user, body.start, body.end)
+
+
+@app.post("/api/vacations/{vacation_id}/decide")
+async def vacation_decide(vacation_id: int, body: DecideIn, user=Depends(current_user)):
+    return vacation.decide(conn, bus, user, vacation_id, body.approve)
+
+
+@app.delete("/api/vacations/{vacation_id}")
+async def vacation_cancel(vacation_id: int, user=Depends(current_user)):
+    return vacation.cancel(conn, bus, user, vacation_id)
 
 
 # ---------- domowe (hajs) ----------
@@ -345,7 +367,7 @@ async def admin_state(body: AdminStateIn, user=Depends(admin_user)):
         raise core.ApiError(404, "Nie ma takiej osoby")
     conn.execute(
         "UPDATE household SET assignee_id = ?, due_date = ?, extended = 0, partner_alerted_on = NULL, "
-        "last_reminder_at = NULL WHERE id = 1",
+        "last_reminder_at = NULL, vacation_bonus_id = -1 WHERE id = 1",  # -1: termin admina zostaje, jak wpisany
         (body.assignee_id, body.due_date),
     )
     bus.state_changed()

@@ -92,3 +92,22 @@ def test_money_endpoints(tmp_path):
     m = c.get("/api/state", headers=hb).json()["money"]
     assert m["balance_cents"] == 28500 and m["expenses"][0]["category"] == "Żwirek"
     assert c.put("/api/money/categories", headers=ha, json={"categories": ["Żarcie", "Weterynarz"]}).json()["categories"] == ["Żarcie", "Weterynarz"]
+
+
+def test_vacation_endpoints(tmp_path):
+    os.environ["KUWETA_DB"] = str(tmp_path / "api.db")
+    os.environ["KUWETA_ADMIN_CODE"] = "tajne"
+    main = importlib.reload(importlib.import_module("app.main"))
+    c = TestClient(main.app)
+    ha = {"Authorization": "Bearer " + c.post("/api/register", json={"name": "Vlad", "code": "tajne"}).json()["token"]}
+    code = c.post("/api/admin/pair-code", headers=ha).json()["code"]
+    hb = {"Authorization": "Bearer " + c.post("/api/register", json={"name": "Heniuu", "code": code}).json()["token"]}
+    day = main.core.now().date().isoformat()
+    vid = c.post("/api/vacations", headers=hb, json={"start": day, "end": day}).json()["id"]
+    assert c.post("/api/vacations", headers=hb, json={"start": "bzdura", "end": day}).status_code == 400
+    assert c.get("/api/state", headers=ha).json()["vacations"][0]["status"] == "pending"
+    assert c.post(f"/api/vacations/{vid}/decide", headers=hb, json={"approve": True}).status_code == 403
+    assert c.post(f"/api/vacations/{vid}/decide", headers=ha, json={"approve": True}).json()["status"] == "approved"
+    assert c.get("/api/state", headers=hb).json()["today"]["code"] == "U"
+    assert c.delete(f"/api/vacations/{vid}", headers=hb).status_code == 200
+    assert c.get("/api/state", headers=ha).json()["vacations"] == []

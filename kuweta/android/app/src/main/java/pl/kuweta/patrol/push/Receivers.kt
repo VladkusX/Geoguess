@@ -30,6 +30,8 @@ class ActionReceiver : BroadcastReceiver() {
         const val MONEY_OK = "pl.kuweta.patrol.MONEY_OK"
         const val MONEY_APPROVE = "pl.kuweta.patrol.MONEY_APPROVE"
         const val MONEY_REJECT = "pl.kuweta.patrol.MONEY_REJECT"
+        const val VACATION_APPROVE = "pl.kuweta.patrol.VACATION_APPROVE"
+        const val VACATION_REJECT = "pl.kuweta.patrol.VACATION_REJECT"
         const val EXTRA_EXT_ID = "ext_id"
     }
 
@@ -67,6 +69,10 @@ class ActionReceiver : BroadcastReceiver() {
                     MONEY_APPROVE, MONEY_REJECT -> {
                         api.moneyDecide(extId, intent.action == MONEY_APPROVE)
                         Notifier.cancel(app, Notifier.ID_MONEY + 2 + extId)
+                    }
+                    VACATION_APPROVE, VACATION_REJECT -> {
+                        api.decideVacation(extId, intent.action == VACATION_APPROVE)
+                        Notifier.cancel(app, Notifier.ID_VACATION + extId)
                     }
                     SHINY, DIRTY -> {
                         api.reviewCleaning(extId, intent.action == SHINY)

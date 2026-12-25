@@ -75,7 +75,7 @@ private fun monthName(period: String): String = runCatching {
     ym.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale("pl")) + " " + ym.year
 }.getOrDefault(period)
 
-private fun shortDate(iso: String): String = runCatching {
+fun shortDate(iso: String): String = runCatching {
     val d = if (iso.length > 10) OffsetDateTime.parse(iso).toLocalDate() else LocalDate.parse(iso)
     "%d.%02d".format(d.dayOfMonth, d.monthValue)
 }.getOrDefault(iso)

@@ -28,7 +28,7 @@ DEFAULT_SETTINGS = {
     "overrides": {},  # {"2026-11-05": "-"}
 }
 
-SHIFT_NAMES = {"R": "rano", "P": "popołudnie", "N": "nocka", "-": "wolne"}
+SHIFT_NAMES = {"R": "rano", "P": "popołudnie", "N": "nocka", "-": "wolne", "U": "urlop"}
 
 
 def parse_hm(value: str) -> time:
@@ -93,7 +93,7 @@ def _windows(s: dict, around: date, tz: ZoneInfo) -> Windows:
     for offset in (-2, -1, 0, 1):
         day = around + timedelta(days=offset)
         code = shift_code(s, day)
-        if code == "-":
+        if code in ("-", "U"):  # U = urlop, dokładany przez core.live_settings
             continue
         a, b = (parse_hm(x) for x in s["shifts"][code])
         start = datetime.combine(day, a, tz)

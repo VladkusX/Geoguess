@@ -44,6 +44,7 @@ import pl.kuweta.patrol.data.ApiException
 import pl.kuweta.patrol.data.Prefs
 import pl.kuweta.patrol.data.Repo
 import pl.kuweta.patrol.data.ScheduleSettings
+import pl.kuweta.patrol.data.Vacation
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -118,7 +119,7 @@ fun ScheduleScreen() {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Sticker("Grafik zmian")
-        Text("Grafik ustawiasz raz: cykl powtarza się sam w nieskończoność. Urlop, zamianę albo nadgodziny poprawiasz, stukając dzień w kalendarzu.", style = MaterialTheme.typography.bodySmall)
+        Text("Grafik ustawiasz raz: cykl powtarza się sam w nieskończoność. Zamianę albo nadgodziny poprawiasz, stukając dzień w kalendarzu. Urlop zgłaszasz niżej.", style = MaterialTheme.typography.bodySmall)
         if (isAdmin && people.size > 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Mój", targetId == null, { targetId = null })
@@ -126,6 +127,9 @@ fun ScheduleScreen() {
                     Chip(p.name, targetId == p.id, { targetId = p.id })
                 }
             }
+        }
+        state?.let { st ->
+            if (targetId == null) VacationCard(st.vacations.filter { it.userId == st.me.id }, st.partner?.name ?: "Druga osoba")
         }
         val cur = s
         if (cur == null) {
@@ -181,7 +185,9 @@ fun ScheduleScreen() {
             )
         }
 
-        MonthCalendar(cur) { date, code ->
+        val personId = targetId ?: state?.me?.id
+        val vacations = state?.vacations.orEmpty().filter { it.userId == personId && it.status == "approved" }
+        MonthCalendar(cur, vacations) { date, code ->
             val key = date.toString()
             val base = shiftCodeFor(cur.copy(overrides = emptyMap()), date)
             val next = if (code == null || code == base) cur.copy(overrides = cur.overrides - key)
@@ -218,6 +224,86 @@ fun ScheduleScreen() {
     }
 }
 
+fun vacationRange(v: Vacation): String =
+    if (v.start == v.end) shortDate(v.start) else "${shortDate(v.start)}–${shortDate(v.end)}"
+
+/** Własne urlopy: zgłoszenie z datami (zatwierdza druga osoba) i odwołanie. */
+@Composable
+private fun VacationCard(mine: List<Vacation>, partnerName: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var start by remember { mutableStateOf<String?>(null) }
+    var end by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var cancelling by remember { mutableStateOf<Vacation?>(null) }
+
+    fun act(done: String, block: suspend (Api) -> Unit) {
+        busy = true
+        scope.launch {
+            try {
+                block(Api(Prefs(context)))
+                Repo.refresh(context)
+                message = done
+                start = null
+                end = null
+            } catch (e: ApiException) {
+                message = e.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    BrutalCard {
+        SectionTitle("Urlop 🌴")
+        mine.forEach { v ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    vacationRange(v) + if (v.status == "approved") " · zatwierdzony ✔" else " · czeka na zgodę",
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Chip("✖", false, { if (!busy) cancelling = v })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BrutalButton("Od: ${start?.let { shortDate(it) } ?: "wybierz"}", {
+                pickDate(context, start) { picked ->
+                    start = picked
+                    if ((end ?: picked) <= picked) end = picked
+                }
+            }, Modifier.weight(1f), bg = Yellow, fg = Ink, small = true)
+            BrutalButton("Do: ${end?.let { shortDate(it) } ?: "wybierz"}", {
+                pickDate(context, end ?: start) { end = it }
+            }, Modifier.weight(1f), bg = Yellow, fg = Ink, small = true)
+        }
+        BrutalButton("Poproś o urlop", {
+            val a = start
+            val b = end
+            if (a != null && b != null) act("Wysłane. $partnerName musi zatwierdzić.") { it.requestVacation(a, b) }
+        }, enabled = !busy && start != null && end != null, small = true)
+        message?.let { Text(it, fontWeight = FontWeight.Bold) }
+        Text("Na każdą kuwetę w urlopie masz jeden dzień gratis. Seria zostaje.", style = MaterialTheme.typography.bodySmall)
+    }
+
+    cancelling?.let { v ->
+        AlertDialog(
+            onDismissRequest = { cancelling = null },
+            containerColor = Paper,
+            title = { Text("Odwołać urlop?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("${vacationRange(v)}. Dzień gratis na kuwetę przepada.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    cancelling = null
+                    act("Urlop odwołany") { it.cancelVacation(v.id) }
+                }) { Text("ODWOŁAJ", color = Ink, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { cancelling = null }) { Text("Zostaw", color = Ink) } },
+        )
+    }
+}
+
 @Composable
 private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -230,10 +316,10 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
 
 private val WEEKDAYS = listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd")
 
-/** Miesiąc z grafiku. Stuknięcie dnia pozwala go nadpisać (urlop, zamiana, nadgodziny). */
+/** Miesiąc z grafiku. Stuknięcie dnia pozwala go nadpisać (zamiana, nadgodziny). Zatwierdzony urlop ma literę U. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MonthCalendar(s: ScheduleSettings, onDayChange: (LocalDate, String?) -> Unit) {
+private fun MonthCalendar(s: ScheduleSettings, vacations: List<Vacation>, onDayChange: (LocalDate, String?) -> Unit) {
     var month by remember { mutableStateOf(YearMonth.now()) }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
     val today = LocalDate.now()
@@ -266,7 +352,8 @@ private fun MonthCalendar(s: ScheduleSettings, onDayChange: (LocalDate, String?)
                         continue
                     }
                     val date = month.atDay(dayNum)
-                    val code = shiftCodeFor(s, date)
+                    val onVacation = vacations.any { date.toString() in it.start..it.end }
+                    val code = if (onVacation) "U" else shiftCodeFor(s, date)
                     val changed = s.overrides.containsKey(date.toString())
                     val bg = SHIFT_COLORS[code] ?: Paper
                     val fg = if (bg == Ink) Yellow else Ink
@@ -285,7 +372,7 @@ private fun MonthCalendar(s: ScheduleSettings, onDayChange: (LocalDate, String?)
                 }
             }
         }
-        Text("Gruba czarna ramka: dziś. Pomarańczowa: dzień zmieniony ręcznie.", style = MaterialTheme.typography.bodySmall)
+        Text("Gruba czarna ramka: dziś. Pomarańczowa: dzień zmieniony ręcznie. U: urlop.", style = MaterialTheme.typography.bodySmall)
     }
 
     editing?.let { date ->
