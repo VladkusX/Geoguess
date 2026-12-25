@@ -218,14 +218,18 @@ fun HomeScreen(onLogout: () -> Unit, onRanking: () -> Unit) {
     }
 
     if (confirmClean) {
+        val today = LocalDate.now().toString()
+        val partnerAway = state?.let { st ->
+            st.vacations.any { it.status == "approved" && it.userId != st.me.id && today in it.start..it.end }
+        } == true
         AlertDialog(
             onDismissRequest = { confirmClean = false },
             title = { Text("Na pewno ogarnięte?", style = MaterialTheme.typography.titleMedium) },
-            text = { Text("Kłamstwo zostanie zapamiętane przez koty. Druga osoba musi potwierdzić, że lśni.") },
+            text = { Text("Kłamstwo zostanie zapamiętane przez koty. " + if (partnerAway) "Druga osoba jest na urlopie, dostanie tylko cynk." else "Druga osoba musi potwierdzić, że lśni.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClean = false
-                    act({ it.clean() }, "Zgłoszone. Czekasz, aż druga osoba potwierdzi.")
+                    act({ it.clean() }, if (partnerAway) "Zaliczone. Cynk poszedł na urlop." else "Zgłoszone. Czekasz, aż druga osoba potwierdzi.")
                 }) { Text("TAK, CZYSTO", color = Ink, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { confirmClean = false }) { Text("Jeszcze nie", color = Ink) } },

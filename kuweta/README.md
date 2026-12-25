@@ -25,7 +25,7 @@ Telefon A ─┐                    ┌─ Telefon B
   - po popołudniówce i nocce jeszcze **godzina męczenia**, potem sen (po nocce 7 h, po popołudniówce cisza nocna 23–8),
   - po rannej zmianie nie ma snu.
   - Wszystkie wartości da się zmienić w zakładce Grafik.
-- **Urlop**: w zakładce Grafik wybierasz daty od-do, druga osoba zatwierdza. Na każdą kuwetę z terminem w urlopie jest jeden dzień gratis, a seria zostaje.
+- **Urlop**: w zakładce Grafik wybierasz daty od-do, druga osoba zatwierdza. Na każdą kuwetę z terminem w urlopie jest jeden dzień gratis, a seria zostaje. Osoba na urlopie nie musi potwierdzać sprzątnięcia, dostaje tylko cynk.
 - **Eskalacja**: pierwsze przypomnienie dnia ma poziom 1, drugie poziom 2, trzecie poziom 3, a od czwartego leci już najostrzej (poziom 4). Jeśli termin minie, a nikt nie kliknie „Ogarnięte” ani nie poprosi o +1 dzień, dyżur przedłuża się automatycznie i przypomnienia lecą od razu na poziomie 4, a druga osoba dostaje donos. Gdy prośba o przedłużenie czeka na odpowiedź, dzień po terminie zaczyna się od poziomu 3. Admin może ograniczyć maksymalny poziom.
 - **Przedłużenie**: „Nie dam rady → +1 dzień” wysyła prośbę. Druga osoba klika Zgoda/Odmowa (także prosto z powiadomienia). Do czasu zgody przypomnienia lecą dalej. Po zgodzie termin przesuwa się o dzień, a następnego dnia teksty wypominają przedłużenie.
 - **Streak**: liczba sprzątnięć z rzędu na czas i bez przedłużania. Na ekranie głównym jest też kolejny gracz i za ile dni.

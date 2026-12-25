@@ -44,9 +44,11 @@ class ActionReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     CLEAN -> {
-                        api.clean()
+                        val waiting = api.clean()
                         Notifier.cancel(app, Notifier.ID_REMINDER)
-                        Notifier.simple(app, "Zgłoszone ✔", "Teraz druga osoba musi potwierdzić, że kuweta lśni.", Notifier.ID_INFO)
+                        Notifier.simple(app, "Zgłoszone ✔",
+                            if (waiting) "Teraz druga osoba musi potwierdzić, że kuweta lśni." else "Druga osoba jest na urlopie, więc zaliczone od razu.",
+                            Notifier.ID_INFO)
                     }
                     EXTEND -> {
                         api.requestExtension()

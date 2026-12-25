@@ -87,3 +87,28 @@ def test_vacation_replaces_work_in_schedule(env):
     assert codes == ["R", "U", "U", "R"]
     assert all(seg["kind"] != "work" for seg in core.state(conn, ua)["upcoming"][1]["timeline"])
     assert core.settings_of(ua)["overrides"] == {}  # zapisany grafik zostaje nietknięty
+
+
+def on_leave(conn, user, a, b):
+    conn.execute(
+        "INSERT INTO vacations (user_id, start_date, end_date, status, created_at) VALUES (?, ?, ?, 'approved', '')",
+        (user["id"], d(a), d(b)))
+
+
+def test_partner_on_vacation_only_gets_a_tip(env):
+    conn, bus, ua, ub, _ = env
+    set_due(conn, ua, 0)
+    on_leave(conn, ub, 0, 0)
+    assert core.clean(conn, bus, ua)["status"] == "approved"
+    assert core.household(conn)["assignee_id"] == ub["id"] and core.streak(conn, ua["id"]) == 1
+    kinds = [n["kind"] for n in notes(conn, ub["id"])]
+    assert "cleaned" in kinds and "review" not in kinds
+
+
+def test_waiting_review_is_closed_when_vacation_starts(env):
+    conn, bus, ua, ub, _ = env
+    set_due(conn, ua, 0)
+    on_leave(conn, ub, 1, 3)
+    assert core.clean(conn, bus, ua)["status"] == "pending"  # dziś jeszcze nie urlop
+    assert core.tick(conn, bus, noon(1)) == [f"cleaned:{ub['id']}"]
+    assert core.pending_review(conn) is None and core.household(conn)["assignee_id"] == ub["id"]

@@ -418,6 +418,13 @@ def best_streak(conn, user_id: int) -> int:
     return best
 
 
+def on_vacation(conn, user_id: int, day: date) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM vacations WHERE user_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ?",
+        (user_id, day.isoformat(), day.isoformat()),
+    ).fetchone() is not None
+
+
 def apply_vacation_bonus(conn) -> None:
     """Termin wypada w zatwierdzonym urlopie dyżurnego: jeden dzień gratis, raz na dyżur, bez ruszania serii."""
     h = household(conn)
@@ -479,6 +486,8 @@ def clean(conn, bus: Bus, user: sqlite3.Row) -> dict:
     cleaning_id = cur.lastrowid
     if not partner:
         return approve_cleaning(conn, bus, cleaning_id)
+    if on_vacation(conn, partner["id"], today):
+        return approve_cleaning(conn, bus, cleaning_id, on_leave=True)
     conn.execute(
         "UPDATE household SET review_cleaning_id = ?, review_reminded_at = ? WHERE id = 1",
         (cleaning_id, t.isoformat()),
@@ -490,7 +499,8 @@ def clean(conn, bus: Bus, user: sqlite3.Row) -> dict:
     return {"cleaning_id": cleaning_id, "status": "pending"}
 
 
-def approve_cleaning(conn, bus: Bus, cleaning_id: int) -> dict:
+def approve_cleaning(conn, bus: Bus, cleaning_id: int, on_leave: bool = False) -> dict:
+    """on_leave: druga osoba jest na urlopie, więc nie potwierdza, dostaje tylko cynk."""
     c = conn.execute("SELECT * FROM cleanings WHERE id = ?", (cleaning_id,)).fetchone()
     h = household(conn)
     t = now()
@@ -511,7 +521,10 @@ def approve_cleaning(conn, bus: Bus, cleaning_id: int) -> dict:
     conn.execute(
         "UPDATE extensions SET status = 'cancelled', decided_at = ? WHERE status = 'pending'", (t.isoformat(),)
     )
-    if partner:
+    if partner and on_leave:
+        bus.notify(partner["id"], "cleaned", "Kuweta ogarnięta ✔",
+                   f"Cynk na urlop: {cleaner['name']} ma to z głowy. Nic nie musisz potwierdzać. 🌴")
+    elif partner:
         bus.notify(cleaner["id"], "review_decided", "Kuweta lśni ✔",
                    f"{partner['name']} potwierdza, że czysto. Dyżur przechodzi dalej.")
     bus.state_changed()
@@ -672,6 +685,10 @@ def tick(conn, bus: Bus, t: datetime | None = None) -> list[str]:
     if review:
         # Czekamy na potwierdzenie: nikt nie dostaje przypomnień o kuwecie, za to sprawdzający o potwierdzeniu.
         reviewer = partner_of(conn, review["user_id"])
+        if reviewer and on_vacation(conn, reviewer["id"], t.date()):
+            # Urlop zaczął się, zanim sprawdzający zdążył potwierdzić.
+            approve_cleaning(conn, bus, review["id"], on_leave=True)
+            return [f"cleaned:{reviewer['id']}"]
         cleaner = conn.execute("SELECT * FROM users WHERE id = ?", (review["user_id"],)).fetchone()
         last = datetime.fromisoformat(h["review_reminded_at"]) if h["review_reminded_at"] else None
         if reviewer and cleaner:

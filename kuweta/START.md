@@ -25,7 +25,7 @@ Aplikacja na Androida dla dwóch osób, która wulgarnie przypomina o sprzątani
 - Ten sam klucz oznacza zwykłą aktualizację: instalacja na starą wersję, bez odinstalowania i bez parowania.
 - GitHub sortuje release'y tekstowo (`kuweta-9` nad `kuweta-16`). Użytkownikowi zawsze podawaj bezpośredni link do najwyższego numeru.
 - Po pushu sprawdź wynik runu (narzędzia `mcp__github__actions_*`, logi przez `get_job_logs`). Dopiero potem dawaj link.
-- Lokalne testy serwera: `cd kuweta/server && pip install -r requirements.txt pytest httpx && python -m pytest -q tests` (ostatnio 37/37).
+- Lokalne testy serwera: `cd kuweta/server && pip install -r requirements.txt pytest httpx && python -m pytest -q tests` (ostatnio 39/39).
 
 ## Serwer na homelabie (maszyna `100tb`)
 
@@ -44,7 +44,7 @@ Aplikacja na Androida dla dwóch osób, która wulgarnie przypomina o sprzątani
 - **Dźwięki gra aplikacja (`SoundPlayer`), a nie kanał,** bo dźwięku kanału nie da się zmienić. Admin wgrywa pliki (do 2 MB) i przypisuje je do „przypomnień” i „od drugiej osoby”. Domyślnie `raw/meow.ogg` i `raw/mrrp.ogg` (syntetyczne).
 - **Dyżur:** domyślnie co 2 dni, na zmianę. Kliknięcie „Ogarnięte” tylko zgłasza sprzątnięcie (`cleanings.status = pending`). Druga osoba (ta, która nie kliknęła) musi potwierdzić „Lśni ✔” albo odrzucić „Syf ✖”. Do decyzji przypomnienia o kuwecie milczą, a sprawdzający dostaje ponaglenie co swój interwał. „Lśni”: dyżur przechodzi dalej, kolejny termin liczony od dnia sprzątnięcia. „Syf”: dyżur zostaje, przypomnienia wracają od razu. Serie i ranking liczą tylko potwierdzone.
 - **Przedłużenie:** +1 dzień, druga osoba musi się zgodzić. Do zgody przypomnienia lecą dalej, a następnego dnia teksty wypominają przedłużenie.
-- **Urlop (`server/app/vacation.py`, karta w zakładce Grafik):** prośba z datami od-do (do 60 dni), druga osoba musi zatwierdzić. Dyżur zostaje u osoby na urlopie, ale każdy termin wypadający w urlopie dostaje jeden dzień gratis (raz na dyżur, `household.vacation_bonus_id`; `-1` = termin wpisany ręcznie przez admina, bez bonusu). To nie jest przedłużenie, więc seria zostaje. Po dniu gratis działają normalne zasady. W grafiku urlop to kod `U` (bez pracy), nakładany przez `core.live_settings`, zapisany grafik się nie zmienia.
+- **Urlop (`server/app/vacation.py`, karta w zakładce Grafik):** prośba z datami od-do (do 60 dni), druga osoba musi zatwierdzić. Dyżur zostaje u osoby na urlopie, ale każdy termin wypadający w urlopie dostaje jeden dzień gratis (raz na dyżur, `household.vacation_bonus_id`; `-1` = termin wpisany ręcznie przez admina, bez bonusu). To nie jest przedłużenie, więc seria zostaje. Po dniu gratis działają normalne zasady. Osoba na urlopie nie potwierdza sprzątnięcia: zalicza się samo, a ona dostaje tylko cynk (także gdy urlop zacznie się w trakcie czekania na potwierdzenie). W grafiku urlop to kod `U` (bez pracy), nakładany przez `core.live_settings`, zapisany grafik się nie zmienia.
 - **Przypomnienia:** co N minut (osobno dla każdej osoby, domyślnie 30), tylko gdy osoba może je dostać:
   - nie w pracy ani 30 min przed zmianą (dojazd),
   - po popołudniówce i nocce jeszcze 60 min „męczenia”, potem sen (po nocce 7 h, poza tym cisza nocna 23–8),

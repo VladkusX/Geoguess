@@ -78,7 +78,9 @@ class Api(private val prefs: Prefs) {
     suspend fun missedEvents(after: Long): MissedEvents =
         json.decodeFromString(call("GET", "/api/events/missed?after=$after"))
 
-    suspend fun clean() { call("POST", "/api/clean") }
+    /** Zwraca true, gdy druga osoba musi jeszcze potwierdzić (na urlopie nie musi). */
+    suspend fun clean(): Boolean =
+        json.parseToJsonElement(call("POST", "/api/clean")).jsonObject["status"]?.jsonPrimitive?.content == "pending"
 
     suspend fun requestExtension() { call("POST", "/api/extensions") }
 
