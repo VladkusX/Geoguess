@@ -52,8 +52,7 @@ def test_streak_survives_and_partner_gets_no_bonus(env):
     out = core.review_cleaning(conn, bus, ub, res["cleaning_id"], True)
     assert out["on_time"] and core.streak(conn, ua["id"]) == 1
     assert out["next_due"] == d(2) == due(conn)  # druga osoba nie jest na urlopie
-    res = core.clean(conn, bus, ub)
-    out = core.review_cleaning(conn, bus, ua, res["cleaning_id"], True)
+    out = core.clean(conn, bus, ub)  # Vlad na urlopie, więc zalicza się od razu
     assert out["next_due"] == d(3) == due(conn)  # kolejny dyżur w urlopie znów z dniem gratis
 
 
